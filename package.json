@@ -1,6 +1,6 @@
 {
   "name": "omp-usage-widgets",
-  "version": "1.3.2",
+  "version": "2.0.0",
   "description": "Claude/Codex/tokscale usage status-line widgets + subagent status widget for omp (oh-my-pi coding agent). Installs itself into ~/.omp/agent/extensions.",
   "license": "MIT",
   "type": "module",

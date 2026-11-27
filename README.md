@@ -40,6 +40,8 @@ before copying files. Defaults also live in code; the config block is optional.
 ## Requirements
 
 - OMP **19.2.1** APIs. Older Theme APIs are not supported by this source revision.
+  Version 2.0.0 targets the current Theme and width APIs; installations on
+  older OMP versions should stay on `omp-usage-widgets@1.3.2`.
 - `bun` on PATH: npm executes `bun postinstall.ts`. OMP's embedded Bun does not
   supply a standalone `bun` executable for npm lifecycle scripts.
 - `tokscale` CLI for the cost segment: `npm i -g @tokscale/cli`. Without it,
