@@ -1,46 +1,52 @@
-import { cpSync, existsSync, mkdirSync, readFileSync, appendFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// npm/bun run this from the *installed* package directory (node_modules/omp-usage-widgets
-// or wherever it was extracted), so resolve everything relative to this file rather than cwd.
+// Resolve package contents independently of the installer's working directory.
 const packageDir = dirname(fileURLToPath(import.meta.url));
 
-// Mirrors the agent-dir resolution documented in extension-loading.md: the
-// active profile's agent directory via PI_CODING_AGENT_DIR, defaulting to
-// ~/.omp/agent (or ~/.omp/profiles/<name>/agent under --profile).
+// npm does not receive omp's --profile flag. Use an explicit target to install
+// into a non-default profile; the running widget uses omp's own path resolver.
 const agentDir = process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".omp", "agent");
 const extensionsDir = join(agentDir, "extensions");
 
-mkdirSync(extensionsDir, { recursive: true });
-
-// Native auto-discovery scans ~/.omp/agent/extensions directly (see
-// extension-loading.md) — no config.yml `extensions:` entry or CLI flag
-// needed, so a plain file copy into place is the entire "install" step.
-cpSync(join(packageDir, "extensions", "agent-model-widget.ts"), join(extensionsDir, "agent-model-widget.ts"));
-cpSync(join(packageDir, "extensions", "usage-widget"), join(extensionsDir, "usage-widget"), { recursive: true });
-console.log(`[omp-usage-widgets] installed extensions into ${extensionsDir}`);
-
-// Config merge: NEVER round-trip the user's config.yml through
-// Bun.YAML.parse()+stringify() — stringify emits single-line flow-style YAML
-// ({a: 1, b: 2}), which would silently reformat the entire file. Instead,
-// only touch the file when the `usageWidget:` block is missing, and append
-// the recommended block as raw text — preserves 100% of existing formatting
-// and comments; a top-level YAML mapping key can be added anywhere, so
-// appending at EOF is always valid.
 const configPath = join(agentDir, "config.yml");
 const snippet = readFileSync(join(packageDir, "config-snippet.yml"), "utf8");
+const existing = existsSync(configPath) ? readFileSync(configPath, "utf8") : undefined;
 
-if (!existsSync(configPath)) {
-  mkdirSync(agentDir, { recursive: true });
-  appendFileSync(configPath, snippet);
-  console.log(`[omp-usage-widgets] created ${configPath} with the default usageWidget config`);
-} else if (/^usageWidget:\s*$/m.test(readFileSync(configPath, "utf8"))) {
-  console.log("[omp-usage-widgets] usageWidget config already present in config.yml — leaving it untouched.");
+function hasUsageConfig(source: string): boolean {
+  const parsed: unknown = Bun.YAML.parse(source);
+  if (parsed === null || parsed === undefined) return false;
+  if (typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error(`${configPath} must contain a YAML mapping; no files were changed.`);
+  }
+  return Object.hasOwn(parsed, "usageWidget");
+}
+
+// Parse only to detect keys and validate the append. Never reserialize the
+// user's YAML: inline values, quoted keys, comments, and formatting survive.
+let addition: string | undefined;
+if (existing === undefined || !hasUsageConfig(existing)) {
+  addition = existing === undefined ? snippet : `\n${snippet}`;
+  if (!hasUsageConfig((existing ?? "") + addition)) {
+    throw new Error(`Cannot append usageWidget settings to ${configPath}; no files were changed.`);
+  }
+}
+
+mkdirSync(extensionsDir, { recursive: true });
+for (const entry of ["agent-model-widget.ts", "usage-widget", "shared"]) {
+  cpSync(join(packageDir, "extensions", entry), join(extensionsDir, entry), { recursive: true });
+}
+// The old per-widget settings loader moved into shared/config.ts.
+rmSync(join(extensionsDir, "usage-widget", "config.ts"), { force: true });
+console.log(`[omp-usage-widgets] installed extensions into ${extensionsDir}`);
+
+if (addition !== undefined) {
+  appendFileSync(configPath, addition);
+  console.log(`[omp-usage-widgets] ${existing === undefined ? "created" : "appended defaults to"} ${configPath}`);
 } else {
-  appendFileSync(configPath, `\n${snippet}`);
-  console.log(`[omp-usage-widgets] appended default usageWidget config to ${configPath}`);
+  console.log("[omp-usage-widgets] usageWidget config already present — leaving config.yml untouched.");
 }
 
 console.log("[omp-usage-widgets] done. Open a new omp session to see the widgets.");
