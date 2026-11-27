@@ -1,0 +1,9 @@
+{
+  "name": "usage-widget",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "index.ts",
+  "omp": {
+    "extensions": ["index.ts"]
+  }
+}

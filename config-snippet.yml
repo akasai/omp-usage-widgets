@@ -1,0 +1,7 @@
+usageWidget:
+  leftInset: 2
+  rightInset: 2
+  refreshMs: 60000
+  showClaude: true
+  showCodex: true
+  showCost: true
